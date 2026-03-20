@@ -1,5 +1,8 @@
 import Link from 'next/link';
 
+const APP_ADDRESS = process.env.NEXT_PUBLIC_APP_ADDRESS || 'Not configured';
+const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:6751';
+
 export default function Home() {
   const features = [
     {
@@ -74,10 +77,21 @@ export default function Home() {
       </div>
 
       <div className="mt-8 bg-gray-50 rounded-lg p-8">
-        <h2 className="text-2xl font-bold mb-4">Environment Variables</h2>
-        <code className="block bg-gray-200 p-4 rounded text-sm overflow-auto">
-          NEXT_PUBLIC_BASE_URL=http://localhost:6751
-        </code>
+        <h2 className="text-2xl font-bold mb-4">Configuration</h2>
+        <div className="space-y-4">
+          <div>
+            <p className="text-sm text-gray-600 mb-1">App Address:</p>
+            <code className="block bg-gray-200 p-3 rounded text-sm overflow-auto break-all">
+              {APP_ADDRESS}
+            </code>
+          </div>
+          <div>
+            <p className="text-sm text-gray-600 mb-1">Node URL:</p>
+            <code className="block bg-gray-200 p-3 rounded text-sm overflow-auto">
+              {BASE_URL}
+            </code>
+          </div>
+        </div>
       </div>
     </div>
   );

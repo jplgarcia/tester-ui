@@ -1,11 +1,14 @@
 const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:6751';
-const INSPECT_URL = `${BASE_URL}/inspect`;
-const ADVANCE_URL = `${BASE_URL}/advance`;
+const APP_ADDRESS = process.env.NEXT_PUBLIC_APP_ADDRESS || '';
 
 export const api = {
   async sendInspect(payload: string) {
     try {
-      const response = await fetch(INSPECT_URL, {
+      const url = APP_ADDRESS 
+        ? `${BASE_URL}/inspect/${APP_ADDRESS}`
+        : `${BASE_URL}/inspect`;
+      
+      const response = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ payload }),
@@ -19,7 +22,11 @@ export const api = {
 
   async sendAdvance(payload: string) {
     try {
-      const response = await fetch(ADVANCE_URL, {
+      const url = APP_ADDRESS 
+        ? `${BASE_URL}/advance/${APP_ADDRESS}`
+        : `${BASE_URL}/advance`;
+      
+      const response = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ payload }),
@@ -33,12 +40,13 @@ export const api = {
 
   async getNotices() {
     try {
+      const appFilter = APP_ADDRESS ? `app: "${APP_ADDRESS}"` : '';
       const response = await fetch(`${BASE_URL}/graphql`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           query: `{
-            notices(last: 100) {
+            notices(${appFilter} last: 100) {
               edges {
                 node {
                   index
@@ -59,12 +67,13 @@ export const api = {
 
   async getVouchers() {
     try {
+      const appFilter = APP_ADDRESS ? `app: "${APP_ADDRESS}"` : '';
       const response = await fetch(`${BASE_URL}/graphql`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           query: `{
-            vouchers(last: 100) {
+            vouchers(${appFilter} last: 100) {
               edges {
                 node {
                   index
