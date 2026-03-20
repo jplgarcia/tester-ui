@@ -1,95 +1,92 @@
 import Link from 'next/link';
+import { ArrowDownLeft, ArrowUpRight, FileText, CheckCircle, Search, Zap, Globe, Target, ChevronRight, Box, Activity } from 'lucide-react';
 
 const APP_ADDRESS = process.env.NEXT_PUBLIC_APP_ADDRESS || 'Not configured';
 const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:6751';
 
-export default function Home() {
-  const features = [
-    {
-      title: 'Deposits',
-      description: 'Send ETH to the Cartesi application via EtherPortal',
-      href: '/deposits',
-      icon: '💰',
-    },
-    {
-      title: 'Withdrawals',
-      description: 'Request withdrawals from the application and execute vouchers',
-      href: '/withdrawals',
-      icon: '🏦',
-    },
-    {
-      title: 'Notices',
-      description: 'View notices emitted by the application',
-      href: '/notices',
-      icon: '📬',
-    },
-    {
-      title: 'Vouchers',
-      description: 'Validate and execute vouchers on L1',
-      href: '/vouchers',
-      icon: '✅',
-    },
-    {
-      title: 'Inspect',
-      description: 'Send raw inspect requests to the application',
-      href: '/inspect',
-      icon: '🔍',
-    },
-    {
-      title: 'Advance',
-      description: 'Send raw advance inputs to the application',
-      href: '/advance',
-      icon: '⚡',
-    },
-  ];
+const features = [
+  { href: '/deposits',    label: 'Deposits',    icon: ArrowDownLeft, color: 'blue',   desc: 'Bridge assets from Ethereum L1 to your Cartesi DApp. Supports EtherPortal for ETH and generic ERC-20 portals.' },
+  { href: '/withdrawals', label: 'Withdrawals', icon: ArrowUpRight,  color: 'purple', desc: 'Manage the lifecycle of outgoing transactions. Request withdrawals from the L2 environment.' },
+  { href: '/notices',     label: 'Notices',     icon: FileText,      color: 'green',  desc: 'View informational events emitted by your application logic. Essential for tracking state changes.' },
+  { href: '/vouchers',    label: 'Vouchers',    icon: CheckCircle,   color: 'orange', desc: 'Validate and execute actions on L1. Vouchers require a proof to be executed once the epoch is sealed.' },
+  { href: '/inspect',     label: 'Inspect',     icon: Search,        color: 'blue',   desc: 'Send read-only requests to query DApp state without spending gas.' },
+  { href: '/advance',     label: 'Advance',     icon: Zap,           color: 'purple', desc: 'Send raw advance inputs directly to the application state machine.' },
+];
 
+const colorMap: Record<string, string> = {
+  blue:   'group-hover:border-blue-500/50 group-hover:text-blue-400',
+  purple: 'group-hover:border-purple-500/50 group-hover:text-purple-400',
+  green:  'group-hover:border-green-500/50 group-hover:text-green-400',
+  orange: 'group-hover:border-orange-500/50 group-hover:text-orange-400',
+};
+
+export default function Home() {
   return (
-    <div className="max-w-6xl mx-auto">
-      <div className="text-center mb-12">
-        <h1 className="text-5xl font-bold mb-4">Cartesi Rollups Tester</h1>
-        <p className="text-xl text-gray-600">
-          A comprehensive interface to test and interact with your Cartesi application
+    <div className="space-y-12">
+      {/* Hero */}
+      <div className="text-center max-w-2xl mx-auto space-y-4">
+        <h1 className="text-4xl md:text-5xl font-extrabold tracking-tight text-white">
+          Cartesi Rollups <span className="text-blue-500">Tester</span>
+        </h1>
+        <p className="text-slate-400 text-lg">
+          A comprehensive interface to test and interact with your Cartesi application logic on-chain.
         </p>
+        <div className="flex flex-wrap justify-center gap-3 text-sm font-medium">
+          <span className="flex items-center gap-1.5 px-3 py-1 bg-yellow-500/10 text-yellow-500 rounded-full border border-yellow-500/20">
+            <Zap size={14} /> Fast &amp; Interactive
+          </span>
+          <span className="flex items-center gap-1.5 px-3 py-1 bg-blue-500/10 text-blue-500 rounded-full border border-blue-500/20">
+            <Globe size={14} /> Web3 Enabled
+          </span>
+          <span className="flex items-center gap-1.5 px-3 py-1 bg-red-500/10 text-red-500 rounded-full border border-red-500/20">
+            <Target size={14} /> Developer Focused
+          </span>
+        </div>
       </div>
 
-      <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {features.map((feature) => (
+      {/* Feature Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        {features.map((f) => (
           <Link
-            key={feature.href}
-            href={feature.href}
-            className="bg-white rounded-lg shadow hover:shadow-lg transition p-6 group"
+            key={f.href}
+            href={f.href}
+            className="group relative p-6 bg-slate-800/40 border border-slate-700/50 rounded-2xl hover:bg-slate-800/60 transition-all cursor-pointer overflow-hidden"
           >
-            <div className="text-4xl mb-3">{feature.icon}</div>
-            <h2 className="text-xl font-bold mb-2 group-hover:text-blue-600">{feature.title}</h2>
-            <p className="text-gray-600 text-sm">{feature.description}</p>
+            <div className="absolute top-0 right-0 p-4 opacity-5 group-hover:opacity-10 transition-opacity">
+              <f.icon size={80} />
+            </div>
+            <div className="relative z-10">
+              <div className={`w-12 h-12 flex items-center justify-center rounded-xl bg-slate-900 mb-4 border border-slate-700 transition-colors ${colorMap[f.color]}`}>
+                <f.icon className="w-6 h-6" />
+              </div>
+              <h3 className="text-xl font-semibold text-white mb-2 flex items-center gap-2">
+                {f.label}
+                <ChevronRight size={16} className="opacity-0 -translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 transition-all" />
+              </h3>
+              <p className="text-slate-400 text-sm leading-relaxed">{f.desc}</p>
+            </div>
           </Link>
         ))}
+        <div className="p-6 rounded-2xl border-2 border-dashed border-slate-800 flex flex-col items-center justify-center text-center space-y-3 opacity-60">
+          <Box className="text-slate-600" />
+          <span className="text-slate-500 text-sm font-medium">More modules coming soon...</span>
+        </div>
       </div>
 
-      <div className="mt-12 bg-blue-50 rounded-lg p-8">
-        <h2 className="text-2xl font-bold mb-4">Quick Start</h2>
-        <ol className="list-decimal list-inside space-y-2 text-gray-700">
-          <li>Make sure your Cartesi application is running (e.g., via <code className="bg-gray-200 px-2 py-1 rounded">cartesi run</code>)</li>
-          <li>Configure the API endpoint in environment variables (default: <code className="bg-gray-200 px-2 py-1 rounded">http://localhost:6751</code>)</li>
-          <li>Navigate to the feature you want to test using the menu above</li>
-          <li>Use the forms to interact with your application</li>
-        </ol>
-      </div>
-
-      <div className="mt-8 bg-gray-50 rounded-lg p-8">
-        <h2 className="text-2xl font-bold mb-4">Configuration</h2>
-        <div className="space-y-4">
+      {/* Config */}
+      <div className="bg-slate-900/40 border border-slate-800 rounded-2xl p-8">
+        <div className="flex items-center gap-3 mb-6">
+          <Activity className="text-blue-400" size={20} />
+          <h2 className="text-xl font-bold text-white">Current Configuration</h2>
+        </div>
+        <div className="grid md:grid-cols-2 gap-6">
           <div>
-            <p className="text-sm text-gray-600 mb-1">App Address:</p>
-            <code className="block bg-gray-200 p-3 rounded text-sm overflow-auto break-all">
-              {APP_ADDRESS}
-            </code>
+            <p className="text-sm font-medium text-slate-400 mb-2">App Address</p>
+            <code className="block font-mono text-xs bg-slate-950 border border-slate-800 text-green-400 p-3 rounded-lg break-all">{APP_ADDRESS}</code>
           </div>
           <div>
-            <p className="text-sm text-gray-600 mb-1">Node URL:</p>
-            <code className="block bg-gray-200 p-3 rounded text-sm overflow-auto">
-              {BASE_URL}
-            </code>
+            <p className="text-sm font-medium text-slate-400 mb-2">Node URL</p>
+            <code className="block font-mono text-xs bg-slate-950 border border-slate-800 text-green-400 p-3 rounded-lg break-all">{BASE_URL}</code>
           </div>
         </div>
       </div>

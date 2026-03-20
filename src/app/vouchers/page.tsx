@@ -1,149 +1,194 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { api } from '@/lib/api';
+import { useState, useEffect, useCallback } from 'react';
+import { getVouchers } from '@/lib/api';
+import type { Output } from '@/lib/api';
+import { useConfig } from '@/context/ConfigContext';
+import { getL1Public, getL1Wallet, requestAccount, mineBlocks, waitForOutputProof } from '@/lib/cartesi';
+import ViewWrapper from '@/components/ViewWrapper';
+import { RefreshCw, CheckCircle, Clock, ExternalLink, Pickaxe } from 'lucide-react';
 
-interface Voucher {
-  node: {
-    index: number;
-    input: { index: number };
-    payload: string;
-    proof: string | null;
-  };
+function decodeHex(p: string) {
+  try { return Buffer.from(p.replace('0x', ''), 'hex').toString('utf-8'); }
+  catch { return p; }
 }
 
 export default function Page() {
-  const [vouchers, setVouchers] = useState<Voucher[]>([]);
+  const { config } = useConfig();
+  const [vouchers, setVouchers]   = useState<Output[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [fetchError, setFetchError] = useState('');
   const [autoRefresh, setAutoRefresh] = useState(false);
-  const [executingIndex, setExecutingIndex] = useState<number | null>(null);
+  const [executing, setExecuting] = useState<bigint | null>(null);
+  const [execMsg, setExecMsg]     = useState<Record<string, string>>({});
+  const [mining, setMining]       = useState(false);
+  const [mineMsg, setMineMsg]     = useState('');
 
-  const loadVouchers = async () => {
-    setIsLoading(true);
-    setError('');
-    try {
-      const data = await api.getVouchers();
-      setVouchers(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const load = useCallback(async () => {
+    setIsLoading(true); setFetchError('');
+    try { setVouchers(await getVouchers(config)); }
+    catch (err) { setFetchError(err instanceof Error ? err.message : String(err)); }
+    finally { setIsLoading(false); }
+  }, [config]);
 
-  useEffect(() => {
-    loadVouchers();
-  }, []);
-
+  useEffect(() => { load(); }, [load]);
   useEffect(() => {
     if (!autoRefresh) return;
-    const interval = setInterval(loadVouchers, 5000);
-    return () => clearInterval(interval);
-  }, [autoRefresh]);
+    const id = setInterval(load, 5000);
+    return () => clearInterval(id);
+  }, [autoRefresh, load]);
 
-  const handleExecute = async (voucher: Voucher) => {
-    setExecutingIndex(voucher.node.index);
+  const mineEpoch = async () => {
+    setMining(true); setMineMsg('');
     try {
-      // TODO: Implement actual voucher execution via viem/wagmi
-      setError('');
-      await new Promise((resolve) => setTimeout(resolve, 1000)); // Simulate
-      loadVouchers();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      const n = (config.epochLength ?? 720) + 1;
+      setMineMsg(`Mining ${n} blocks…`);
+      await mineBlocks(config, n);
+      setMineMsg(`Mined ${n} blocks. Waiting for node to commit epoch root (up to 2 min)…`);
+      // Refresh until at least one voucher has a proof, then reload all
+      if (vouchers.length > 0) {
+        await waitForOutputProof(config, vouchers[0].index, 120_000);
+      } else {
+        await new Promise(r => setTimeout(r, 5000));
+      }
+      setMineMsg('Epoch committed — proofs ready.');
+      load();
+    } catch (e) {
+      setMineMsg(`Error: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
-      setExecutingIndex(null);
+      setMining(false);
     }
   };
 
-  const isProv = (voucher: Voucher) => !!voucher.node.proof;
-
-  const decodePayload = (payload: string) => {
+  const execute = async (v: Output) => {
+    const key = String(v.index);
+    setExecuting(v.index);
+    setExecMsg(prev => ({ ...prev, [key]: 'Fetching proof…' }));
     try {
-      return Buffer.from(payload.replace('0x', ''), 'hex').toString('utf-8');
-    } catch {
-      return payload;
+      const output = await waitForOutputProof(config, v.index, 10_000);
+      setExecMsg(prev => ({ ...prev, [key]: 'Confirm in wallet…' }));
+      const account = await requestAccount();
+      const wc = getL1Wallet(config);
+      const pc = getL1Public(config);
+      const hash = await wc.executeOutput({
+        chain: null,
+        account,
+        application: config.appAddress as `0x${string}`,
+        output,
+      });
+      await pc.waitForTransactionReceipt({ hash });
+      setExecMsg(prev => ({ ...prev, [key]: `Executed! tx: ${hash.slice(0, 10)}…` }));
+      load();
+    } catch (e) {
+      setExecMsg(prev => ({ ...prev, [key]: `Error: ${e instanceof Error ? e.message : String(e)}` }));
+    } finally {
+      setExecuting(null);
     }
   };
 
   return (
-    <div className="max-w-6xl mx-auto">
-      <div className="flex justify-between items-center mb-8">
-        <h1 className="text-3xl font-bold">Vouchers</h1>
-        <div className="flex gap-4">
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={autoRefresh}
-              onChange={(e) => setAutoRefresh(e.target.checked)}
-              className="w-4 h-4"
-            />
-            <span>Auto-refresh</span>
+    <ViewWrapper title="Vouchers" subtitle="Validate and execute vouchers on L1">
+      <div className="space-y-6">
+        <div className="flex items-center justify-between">
+          <label className="flex items-center gap-2 text-sm text-slate-400 cursor-pointer">
+            <input type="checkbox" checked={autoRefresh} onChange={e => setAutoRefresh(e.target.checked)} className="w-4 h-4 accent-blue-500" />
+            Auto-refresh (5s)
           </label>
-          <button
-            onClick={loadVouchers}
-            disabled={isLoading}
-            className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 disabled:opacity-50"
-          >
-            {isLoading ? 'Loading...' : 'Refresh'}
-          </button>
+          <div className="flex gap-2">
+            <button onClick={mineEpoch} disabled={mining || isLoading}
+              title={`Mine ${(config.epochLength ?? 720) + 1} blocks then wait for epoch root`}
+              className="flex items-center gap-2 px-4 py-2 bg-yellow-600/20 hover:bg-yellow-600/30 border border-yellow-600/30 text-yellow-300 text-sm rounded-lg transition-colors disabled:opacity-50">
+              <Pickaxe size={14} className={mining ? 'animate-pulse' : ''} />
+              {mining ? 'Mining…' : 'Mine Epoch'}
+            </button>
+            <button onClick={load} disabled={isLoading}
+              className="flex items-center gap-2 px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-sm rounded-lg transition-colors disabled:opacity-50">
+              <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
+              {isLoading ? 'Loading...' : 'Refresh'}
+            </button>
+          </div>
         </div>
+
+        {fetchError && <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm">{fetchError}</div>}
+        {mineMsg && (
+          <div className={`p-3 rounded-lg text-xs font-mono border ${
+            mineMsg.startsWith('Error') ? 'bg-red-500/10 border-red-500/20 text-red-400'
+            : mineMsg.includes('ready') ? 'bg-green-500/10 border-green-500/20 text-green-400'
+            : 'bg-yellow-500/10 border-yellow-500/20 text-yellow-300'
+          }`}>{mineMsg}</div>
+        )}
+
+        {vouchers.length === 0 && !isLoading ? (
+          <div className="flex flex-col items-center justify-center py-16 text-slate-600 space-y-3">
+            <CheckCircle size={40} />
+            <p>No vouchers yet</p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {vouchers.map((v) => {
+              const proven = !!v.outputHashesSiblings;
+              const payload = v.decodedData?.payload ?? '';
+              const dest = (v.decodedData as { destination?: string })?.destination ?? '';
+              const key = String(v.index);
+              const isExec = executing === v.index;
+              const msg = execMsg[key];
+              return (
+                <div key={key} className="bg-slate-800/50 border border-slate-700 rounded-xl p-5">
+                  <div className="flex flex-wrap items-center gap-3 mb-4">
+                    <div className="px-3 py-1 bg-orange-500/10 border border-orange-500/20 rounded-lg">
+                      <span className="text-xs text-slate-400">{v.decodedData?.type ?? 'Voucher'}</span>
+                      <span className="ml-2 text-sm font-bold text-white">#{key}</span>
+                    </div>
+                    <div className="px-3 py-1 bg-slate-700 border border-slate-600 rounded-lg">
+                      <span className="text-xs text-slate-400">Input</span>
+                      <span className="ml-2 text-sm font-bold text-white">#{String(v.inputIndex)}</span>
+                    </div>
+                    <div className={`ml-auto flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border ${
+                      proven ? 'bg-green-500/10 border-green-500/20 text-green-400'
+                             : 'bg-yellow-500/10 border-yellow-500/20 text-yellow-400'
+                    }`}>
+                      {proven ? <CheckCircle size={12} /> : <Clock size={12} />}
+                      {proven ? 'Proven' : 'Pending epoch'}
+                    </div>
+                  </div>
+
+                  <div className="space-y-3 mb-4">
+                    {dest && (
+                      <div>
+                        <p className="text-xs font-medium text-slate-500 uppercase tracking-wider mb-1">Destination</p>
+                        <code className="block font-mono text-xs bg-slate-950 border border-slate-800 text-blue-400 p-2 rounded-lg break-all">{dest}</code>
+                      </div>
+                    )}
+                    <div>
+                      <p className="text-xs font-medium text-slate-500 uppercase tracking-wider mb-1">Payload (hex)</p>
+                      <code className="block font-mono text-xs bg-slate-950 border border-slate-800 text-slate-400 p-3 rounded-lg overflow-auto max-h-24 break-all">{payload}</code>
+                    </div>
+                    <div>
+                      <p className="text-xs font-medium text-slate-500 uppercase tracking-wider mb-1">Decoded</p>
+                      <div className="font-mono text-xs bg-slate-950 border border-slate-800 text-green-400 p-3 rounded-lg max-h-24 overflow-auto break-all">{decodeHex(payload)}</div>
+                    </div>
+                  </div>
+
+                  {msg && (
+                    <div className={`mb-3 p-2 rounded-lg text-xs font-mono ${
+                      msg.startsWith('Error') ? 'bg-red-500/10 border border-red-500/20 text-red-400'
+                                              : 'bg-blue-500/10 border border-blue-500/20 text-blue-400'
+                    }`}>{msg}</div>
+                  )}
+
+                  {proven && (
+                    <button onClick={() => execute(v)} disabled={isExec}
+                      className="w-full flex items-center justify-center gap-2 py-2.5 bg-green-600 hover:bg-green-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold rounded-lg transition-all text-sm">
+                      <ExternalLink size={14} />
+                      {isExec ? 'Executing…' : 'Execute on L1'}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
-
-      {error && <div className="bg-red-100 text-red-700 p-4 rounded-md mb-4">{error}</div>}
-
-      {vouchers.length === 0 ? (
-        <div className="bg-white rounded-lg shadow p-8 text-center text-gray-500">
-          No vouchers yet
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {vouchers.map((voucher, idx) => (
-            <div key={idx} className="bg-white rounded-lg shadow p-6">
-              <div className="grid md:grid-cols-3 gap-4 mb-4">
-                <div>
-                  <p className="text-sm text-gray-600">Voucher Index</p>
-                  <p className="text-lg font-bold">{voucher.node.index}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">Input Index</p>
-                  <p className="text-lg font-bold">{voucher.node.input.index}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">Status</p>
-                  <p className={`text-lg font-bold ${isProv(voucher) ? 'text-green-600' : 'text-yellow-600'}`}>
-                    {isProv(voucher) ? '✓ Proven' : '⏳ Pending'}
-                  </p>
-                </div>
-              </div>
-
-              <div className="mb-4">
-                <p className="text-sm text-gray-600 mb-2">Payload (Hex)</p>
-                <code className="bg-gray-100 p-3 rounded-md block text-xs overflow-auto max-h-40 break-all">
-                  {voucher.node.payload}
-                </code>
-              </div>
-
-              <div className="mb-4">
-                <p className="text-sm text-gray-600 mb-2">Payload (Decoded)</p>
-                <div className="bg-gray-100 p-3 rounded-md text-sm break-all max-h-40 overflow-auto">
-                  {decodePayload(voucher.node.payload)}
-                </div>
-              </div>
-
-              {isProv(voucher) && (
-                <button
-                  onClick={() => handleExecute(voucher)}
-                  disabled={executingIndex === voucher.node.index}
-                  className="w-full bg-green-600 text-white py-2 rounded-md hover:bg-green-700 disabled:opacity-50"
-                >
-                  {executingIndex === voucher.node.index ? 'Executing...' : 'Execute on L1'}
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+    </ViewWrapper>
   );
 }
